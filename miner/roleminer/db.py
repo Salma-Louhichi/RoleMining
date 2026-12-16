@@ -113,6 +113,21 @@ def write_dataset(engine: Engine, ds: Dataset) -> dict[str, int]:
     return counts
 
 
+def replace_source(engine: Engine, users: pd.DataFrame, grants: pd.DataFrame,
+                   permissions: pd.DataFrame, source: str) -> dict[str, int]:
+    """Replace the users of one source (e.g. 'keycloak'), leaving other sources alone."""
+    with engine.begin() as conn:
+        ids = "SELECT Id FROM Users WHERE Source = :source"
+        conn.execute(text(f"DELETE FROM CandidateRoleMembers WHERE UserId IN ({ids})"),
+                     {"source": source})
+        conn.execute(text(f"DELETE FROM UserPermissions WHERE UserId IN ({ids})"),
+                     {"source": source})
+        conn.execute(text("DELETE FROM Users WHERE Source = :source"), {"source": source})
+        perm_ids = ensure_permissions(conn, permissions)
+        user_ids = insert_users_and_grants(conn, users, grants, perm_ids, source)
+    return {"users": len(user_ids), "grants": len(grants.drop_duplicates())}
+
+
 def write_mining_result(engine: Engine, result: MiningResult) -> int:
     """Store a run, its candidate roles, their permissions (with support) and members."""
     with engine.begin() as conn:
