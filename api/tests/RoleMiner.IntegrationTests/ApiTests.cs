@@ -102,4 +102,34 @@ public sealed class ApiTests(ApiFixture fx) : IAsyncLifetime
         Assert.Equal(1, glRead["riskLevel"]!.GetValue<int>());
     }
 
+    // -- mining runs -------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Mining_runs_list_kpis()
+    {
+        var run = Assert.Single((await GetJson("/api/mining-runs")).AsArray())!;
+
+        Assert.Equal(0.9, run["coverage"]!.GetValue<double>());
+        Assert.Equal(2, run["roleCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Roles_of_a_run_come_with_members_support_and_toxic_check()
+    {
+        var roles = (await GetJson($"/api/mining-runs/{_seed.RunId}/roles")).AsArray();
+
+        Assert.Equal(2, roles.Count);
+        var clerk = roles.Single(r => r!["id"]!.GetValue<int>() == _seed.ClerkRole)!;
+        Assert.Equal(2, clerk["members"]!.AsArray().Count);
+        Assert.Empty(clerk["toxicRules"]!.AsArray());
+
+        var toxic = roles.Single(r => r!["id"]!.GetValue<int>() == _seed.ToxicRole)!;
+        var rule = Assert.Single(toxic["toxicRules"]!.AsArray())!;
+        Assert.Equal(_seed.PaymentRule, rule["id"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Unknown_run_returns_404() =>
+        await GetJson("/api/mining-runs/999999/roles", HttpStatusCode.NotFound);
+
 }
