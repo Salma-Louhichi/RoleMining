@@ -27,6 +27,14 @@ class RoleDef:
     weight: float  # share of the workforce holding this role as primary role
 
 
+@dataclass(frozen=True)
+class SodRuleDef:
+    name: str
+    permission_a: str
+    permission_b: str
+    severity: str  # low | medium | high
+
+
 PERMISSIONS: tuple[PermissionDef, ...] = (
     # ERP / finance
     PermissionDef("ERP.gl.read", 1),
@@ -107,4 +115,17 @@ ROLES: tuple[RoleDef, ...] = (
     _role("Sysadmin", "IT", 0.09,
           "IT.ticket.read", "IT.server.read", "IT.server.admin", "IT.backup.manage",
           "IT.firewall.edit", "IT.ad.group_admin"),
+)
+
+SOD_RULES: tuple[SodRuleDef, ...] = (
+    SodRuleDef("Create vendor vs approve payment", "ERP.vendor.create", "ERP.payment.approve",
+               "high"),
+    SodRuleDef("Create payment vs approve payment", "ERP.payment.create", "ERP.payment.approve",
+               "high"),
+    SodRuleDef("Edit employee vs approve payroll", "HR.employee.edit", "HR.payroll.approve",
+               "high"),
+    SodRuleDef("Reset AD password vs server admin", "IT.ad.reset_password", "IT.server.admin",
+               "medium"),
+    SodRuleDef("Close deal vs approve discount", "CRM.deal.close", "CRM.discount.approve",
+               "medium"),
 )
