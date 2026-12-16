@@ -151,3 +151,20 @@ curl -X POST localhost:8080/api/access-requests/check \
    an official role.
 
 These are *candidate* roles: a person still has to approve them.
+
+## Tests
+
+| Layer | What |
+|---|---|
+| Python (pytest, 36) | Generator, matrix, mining, Keycloak parsing, CLI |
+| C# unit (xUnit, 24) | SoD logic and rule validation, no database |
+| C# integration (24) | The API against a real SQL Server started by Testcontainers |
+| End to end | `./scripts/e2e.sh`: full stack up, data generated and mined, API answers checked |
+
+```bash
+cd miner && python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]" && .venv/bin/pytest
+cd api && dotnet test       # needs the .NET 10 SDK and Docker
+./scripts/e2e.sh            # replaces the data in the local database
+```
+
+GitHub Actions runs all of this, with test reports and a coverage summary.
