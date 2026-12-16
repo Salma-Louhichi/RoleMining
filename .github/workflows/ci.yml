@@ -61,3 +61,17 @@ jobs:
       - uses: dorny/test-reporter@v3
         if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         with: { name: .NET test report, path: "reports/*.trx", reporter: dotnet-trx }
+
+  e2e:
+    needs: [python, dotnet]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create a throwaway database password
+        run: echo "MSSQL_SA_PASSWORD=Ci_$(openssl rand -hex 12)_A1" > .env
+      - run: ./scripts/e2e.sh
+      - if: failure()
+        run: docker compose logs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mining-report, path: reports }
