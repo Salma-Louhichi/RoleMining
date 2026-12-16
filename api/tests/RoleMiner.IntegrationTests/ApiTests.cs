@@ -249,4 +249,30 @@ public sealed class ApiTests(ApiFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // -- reports & docs ------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Summary_reports_kpis()
+    {
+        var s = await GetJson("/api/reports/summary");
+
+        Assert.Equal(4, s["users"]!.GetValue<int>());
+        Assert.Equal(10, s["grants"]!.GetValue<int>());
+        Assert.Equal(2, s["violations"]!.GetValue<int>());
+        Assert.Equal(1, s["usersInViolation"]!.GetValue<int>());
+        Assert.Equal(2, s["violationsBySeverity"]!["high"]!.GetValue<int>());
+        Assert.Equal(0, s["violationsBySeverity"]!["low"]!.GetValue<int>());
+        Assert.Equal(0.9, s["lastRun"]!["coverage"]!.GetValue<double>());
+    }
+
+    [Fact]
+    public async Task OpenApi_document_lists_the_endpoints()
+    {
+        var doc = await GetJson("/openapi/v1.json");
+        var paths = doc["paths"]!.AsObject().Select(p => p.Key).ToList();
+
+        Assert.Contains("/api/access-requests/check", paths);
+        Assert.Contains("/api/sod/violations", paths);
+        Assert.Equal("RoleMiner API", doc["info"]!["title"]!.GetValue<string>());
+    }
 }
