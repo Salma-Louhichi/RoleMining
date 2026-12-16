@@ -64,3 +64,50 @@ def insert_rows(conn: Connection, table: str, columns: Sequence[str],
 
 def _id_map(conn: Connection, sql: str, params: dict | None = None) -> dict[str, int]:
     return {str(k): int(v) for k, v in conn.execute(text(sql), params or {}).all()}
+
+
+# -- writing -------------------------------------------------------------------------------------
+
+def reset_all(conn: Connection) -> None:
+    """Delete every row (children first). Used by `generate`, which rebuilds the whole company."""
+    for table in ("CandidateRoleMembers", "CandidateRolePermissions", "CandidateRoles",
+                  "MiningRuns", "SodRules", "UserPermissions", "Users", "Permissions"):
+        conn.execute(text(f"DELETE FROM [{table}]"))
+
+
+def ensure_permissions(conn: Connection, permissions: pd.DataFrame) -> dict[str, int]:
+    """Insert permissions whose code is not there yet; return code -> id for all of them."""
+    existing = _id_map(conn, "SELECT Code, Id FROM Permissions")
+    new = permissions[~permissions["code"].isin(existing)]
+    insert_rows(conn, "Permissions", ["Code", "Application", "RiskLevel"],
+                new[["code", "application", "risk_level"]].itertuples(index=False, name=None))
+    return _id_map(conn, "SELECT Code, Id FROM Permissions")
+
+
+def insert_users_and_grants(conn: Connection, users: pd.DataFrame, grants: pd.DataFrame,
+                            perm_ids: dict[str, int], source: str) -> dict[str, int]:
+    true_roles = users["true_role"] if "true_role" in users else pd.Series([None] * len(users))
+    insert_rows(conn, "Users", ["Username", "Department", "JobTitle", "Source", "TrueRole"],
+                [(u, d, j, source, None if pd.isna(t) else t) for u, d, j, t in
+                 zip(users["username"], users["department"], users["job_title"], true_roles,
+                     strict=True)])
+    user_ids = _id_map(conn, "SELECT Username, Id FROM Users WHERE Source = :source",
+                       {"source": source})
+    pairs = grants[["username", "permission_code"]].drop_duplicates()
+    insert_rows(conn, "UserPermissions", ["UserId", "PermissionId"],
+                [(user_ids[u], perm_ids[p]) for u, p in pairs.itertuples(index=False)])
+    return user_ids
+
+
+def write_dataset(engine: Engine, ds: Dataset) -> dict[str, int]:
+    """Replace everything in the database with a generated dataset (incl. the SoD rules)."""
+    with engine.begin() as conn:
+        reset_all(conn)
+        perm_ids = ensure_permissions(conn, ds.permissions)
+        insert_users_and_grants(conn, ds.users, ds.grants, perm_ids, "synthetic")
+        insert_rows(conn, "SodRules", ["Name", "PermissionAId", "PermissionBId", "Severity"],
+                    [(r.name, perm_ids[r.permission_a], perm_ids[r.permission_b], r.severity)
+                     for r in ds.sod_rules.itertuples(index=False)])
+        counts = {t: conn.execute(text(f"SELECT COUNT(*) FROM [{t}]")).scalar_one()
+                  for t in ("Users", "Permissions", "UserPermissions", "SodRules")}
+    return counts
