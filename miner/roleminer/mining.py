@@ -66,3 +66,19 @@ def jaccard_distances(matrix: pd.DataFrame) -> np.ndarray:
         warnings.simplefilter("ignore", category=RuntimeWarning)
         dist = pairwise_distances(data, metric="jaccard")
     return np.nan_to_num(dist, nan=0.0)
+
+
+class RoleMiner:
+    """Mines candidate roles from a binary user x permission matrix."""
+
+    def __init__(self, threshold: float = 0.8) -> None:
+        if not 0.0 < threshold <= 1.0:
+            raise ValueError("threshold must be in (0, 1]")
+        self.threshold = threshold
+
+    # -- clustering ---------------------------------------------------------------------------
+
+    @staticmethod
+    def agglomerative_labels(distances: np.ndarray, k: int) -> np.ndarray:
+        model = AgglomerativeClustering(n_clusters=k, metric="precomputed", linkage="average")
+        return model.fit_predict(distances)
