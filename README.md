@@ -138,3 +138,16 @@ curl -X POST localhost:8080/api/access-requests/check \
   ]
 }
 ```
+
+## How the mining works
+
+1. Build a binary user × permission matrix.
+2. Measure Jaccard distance between users. It compares the permissions people share and ignores the ones
+   neither has, which matters because most users lack most permissions.
+3. Cluster for k = 4 to 15 and keep the k with the best silhouette.
+4. A permission joins the role if at least 80% of the cluster holds it. Anything else is a **direct
+   grant**, which is what an access review should look at.
+5. The API checks each proposed role against the SoD rules, so a common violation cannot quietly become
+   an official role.
+
+These are *candidate* roles: a person still has to approve them.
