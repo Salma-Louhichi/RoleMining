@@ -202,4 +202,51 @@ public sealed class ApiTests(ApiFixture fx) : IAsyncLifetime
     public async Task Bad_severity_filter_returns_400() =>
         await GetJson("/api/sod/violations?severity=urgent", HttpStatusCode.BadRequest);
 
+    // -- preventive what-if check --------------------------------------------------------------------
+
+    [Fact]
+    public async Task What_if_check_blocks_a_toxic_grant()
+    {
+        var response = await Client.PostAsJsonAsync("/api/access-requests/check",
+            new { userId = _seed.Clerk, permissionId = _seed.PaymentApprove });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await Body(response);
+        Assert.False(body["allowed"]!.GetValue<bool>());
+        Assert.False(body["alreadyHeld"]!.GetValue<bool>());
+        var ruleIds = body["conflicts"]!.AsArray().Select(c => c!["ruleId"]!.GetValue<int>()).Order();
+        Assert.Equal(new[] { _seed.VendorRule, _seed.PaymentRule }.Order(), ruleIds);
+    }
+
+    [Fact]
+    public async Task What_if_check_allows_a_safe_grant()
+    {
+        var response = await Client.PostAsJsonAsync("/api/access-requests/check",
+            new { userId = _seed.Sales, permissionId = _seed.GlRead });
+
+        var body = await Body(response);
+        Assert.True(body["allowed"]!.GetValue<bool>());
+        Assert.Empty(body["conflicts"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_if_check_returns_404_for_unknown_user_or_permission(bool unknownUser)
+    {
+        var response = await Client.PostAsJsonAsync("/api/access-requests/check",
+            new { userId = unknownUser ? 999999 : _seed.Clerk, permissionId = unknownUser ? _seed.GlRead : 999999 });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Malformed_body_returns_400()
+    {
+        var response = await Client.PostAsync("/api/access-requests/check",
+            new StringContent("{not json", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
 }
