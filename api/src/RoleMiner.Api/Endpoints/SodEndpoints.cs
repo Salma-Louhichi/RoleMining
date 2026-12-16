@@ -21,6 +21,7 @@ public static class SodEndpoints
                              "covered by one rule (in either order). Example: " +
                              "{\"name\":\"Create vendor vs approve payment\",\"permissionAId\":5,\"permissionBId\":10," +
                              "\"severity\":\"high\"}");
+        g.MapDelete("/rules/{id:int}", DeleteRule).WithSummary("Remove a rule");
         return app;
     }
 
@@ -58,6 +59,13 @@ public static class SodEndpoints
         await db.SaveChangesAsync(ct);
         var dto = await RuleDtos(db.SodRules.Where(r => r.Id == rule.Id)).FirstAsync(ct);
         return TypedResults.CreatedAtRoute(dto, "GetSodRule", new { id = rule.Id });
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteRule(int id, AppDbContext db,
+        CancellationToken ct)
+    {
+        var deleted = await db.SodRules.Where(r => r.Id == id).ExecuteDeleteAsync(ct);
+        return deleted == 0 ? Problems.NotFound("SoD rule", id) : TypedResults.NoContent();
     }
 
 }
