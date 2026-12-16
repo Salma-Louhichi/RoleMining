@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RoleMiner.Api.Data;
+using RoleMiner.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +12,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
         ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(maxRetryCount: 5));
 });
+builder.Services.AddSingleton<ISodService, SodService>();
 builder.Services.AddProblemDetails();
 // malformed JSON bodies are a 400 ProblemDetails, also in Development (where the default is to throw)
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
