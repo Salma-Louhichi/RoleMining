@@ -48,6 +48,7 @@ app.MapHealthChecks("/health");
 app.MapDirectoryEndpoints();
 app.MapMiningEndpoints();
 app.MapSodEndpoints();
+app.MapReportEndpoints();
 
 app.Run();
 
