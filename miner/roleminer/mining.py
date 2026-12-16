@@ -117,6 +117,17 @@ class RoleMiner:
         return self._result("agglomerative-jaccard", params, matrix, distances, labels,
                             job_titles, true_roles, curve)
 
+    def mine_dbscan(self, matrix: pd.DataFrame, eps: float = 0.3, min_samples: int = 5,
+                    job_titles: pd.Series | None = None,
+                    true_roles: pd.Series | None = None) -> MiningResult:
+        distances = jaccard_distances(matrix)
+        labels = DBSCAN(eps=eps, min_samples=min_samples, metric="precomputed").fit_predict(
+            distances)
+        params = {"eps": eps, "min_samples": min_samples, "threshold": self.threshold,
+                  "metric": "jaccard"}
+        return self._result("dbscan-jaccard", params, matrix, distances, labels, job_titles,
+                            true_roles, {})
+
     # -- cluster -> role, metrics ---------------------------------------------------------------
 
     def extract_roles(self, matrix: pd.DataFrame, labels: np.ndarray,
