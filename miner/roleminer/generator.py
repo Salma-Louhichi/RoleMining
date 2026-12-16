@@ -98,6 +98,7 @@ class DatasetGenerator:
             held.append(perms)
         base_grants = sum(len(p) for p in held)
 
+        missing = self._drop_missing(held)
         planted: list[str] = []
 
         grants = pd.DataFrame(
@@ -115,6 +116,7 @@ class DatasetGenerator:
         )
         stats = {
             "base_grants": base_grants,
+            "missing_grants": missing,
             "second_role_users": second_roles,
             "planted_sod_users": len(planted),
             "total_grants": len(grants),
@@ -122,6 +124,17 @@ class DatasetGenerator:
         return Dataset(pd.DataFrame(users), grants, permissions, sod, planted, stats)
 
     # -- noise --------------------------------------------------------------------------------
+
+    def _drop_missing(self, held: list[set[str]]) -> int:
+        dropped = 0
+        if self.config.missing_rate == 0:
+            return 0
+        for perms in held:
+            for code in sorted(perms):
+                if len(perms) > 1 and self.rng.random() < self.config.missing_rate:
+                    perms.discard(code)
+                    dropped += 1
+        return dropped
 
     # -- helpers ------------------------------------------------------------------------------
 
