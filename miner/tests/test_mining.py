@@ -66,3 +66,58 @@ def test_confusion_table_is_mostly_diagonal(noisy):
     table = confusion_table(result, ds.users.set_index("username")["true_role"])
     assert table.to_numpy().sum() == 500
     assert table.max(axis=1).sum() / 500 >= 0.95
+
+
+# -- threshold logic on a hand-written 6-user example ----------------------------------------------
+
+HAND = pd.DataFrame(
+    # 3 "finance" users and 3 "sales" users; P_RARE is held by 2/3 finance users only
+    [[1, 1, 1, 0, 0], [1, 1, 1, 0, 0], [1, 1, 0, 0, 0],
+     [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1]],
+    index=[f"u{i}" for i in range(6)],
+    columns=["P_GL", "P_INV", "P_RARE", "P_CRM", "P_DEAL"],
+).astype(bool)
+
+
+def test_threshold_keeps_only_common_permissions():
+    labels = np.array([0, 0, 0, 1, 1, 1])
+    roles, number_of = RoleMiner(threshold=0.8).extract_roles(HAND, labels)
+    by_perms = {frozenset(r.permissions) for r in roles}
+    assert by_perms == {frozenset({"P_GL", "P_INV"}), frozenset({"P_CRM", "P_DEAL"})}
+    cov, direct, total = RoleMiner.coverage(HAND, labels, roles, number_of)
+    assert (direct, total) == (2, 14)  # the two P_RARE grants are direct grants
+    assert cov == pytest.approx(12 / 14)
+
+
+def test_lower_threshold_pulls_permission_into_role():
+    labels = np.array([0, 0, 0, 1, 1, 1])
+    roles, _ = RoleMiner(threshold=0.6).extract_roles(HAND, labels)
+    finance = next(r for r in roles if "P_GL" in r.permissions)
+    assert finance.permissions["P_RARE"] == pytest.approx(2 / 3, abs=1e-3)
+
+
+def test_hand_example_is_clustered_into_two_groups():
+    result = RoleMiner().mine_agglomerative(HAND, k=2)
+    assert result.labels.iloc[:3].nunique() == 1
+    assert result.labels.iloc[3:].nunique() == 1
+    assert result.labels.iloc[0] != result.labels.iloc[3]
+
+
+def test_jaccard_ignores_shared_absences():
+    d = jaccard_distances(HAND)
+    assert d[0, 1] == 0.0
+    assert d[0, 2] == pytest.approx(1 / 3)
+    assert d[0, 3] == 1.0
+
+
+def test_dbscan_marks_outliers_as_direct_grants():
+    matrix = pd.concat([HAND, pd.DataFrame([[0, 1, 1, 1, 0]], index=["odd"],
+                                           columns=HAND.columns).astype(bool)])
+    result = RoleMiner().mine_dbscan(matrix, eps=0.4, min_samples=2)
+    assert result.outliers == ["odd"]
+    assert result.direct_grants >= 3
+
+
+def test_invalid_threshold():
+    with pytest.raises(ValueError):
+        RoleMiner(threshold=0)
