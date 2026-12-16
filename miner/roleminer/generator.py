@@ -99,6 +99,7 @@ class DatasetGenerator:
         base_grants = sum(len(p) for p in held)
 
         missing = self._drop_missing(held)
+        extra = self._add_extra(held, round(cfg.extra_rate * base_grants))
         planted: list[str] = []
 
         grants = pd.DataFrame(
@@ -117,6 +118,7 @@ class DatasetGenerator:
         stats = {
             "base_grants": base_grants,
             "missing_grants": missing,
+            "extra_grants": extra,
             "second_role_users": second_roles,
             "planted_sod_users": len(planted),
             "total_grants": len(grants),
@@ -135,6 +137,21 @@ class DatasetGenerator:
                     perms.discard(code)
                     dropped += 1
         return dropped
+
+    def _add_extra(self, held: list[set[str]], n_extra: int) -> int:
+        """Privilege creep: random leftover grants. Never creates an SoD conflict by accident,
+        so that the only violations in the data are the planted ones."""
+        added = 0
+        attempts = 0
+        while added < n_extra and attempts < n_extra * 50:
+            attempts += 1
+            u = int(self.rng.integers(len(held)))
+            code = self._all_codes[int(self.rng.integers(len(self._all_codes)))]
+            if code in held[u] or self._violates(held[u] | {code}):
+                continue
+            held[u].add(code)
+            added += 1
+        return added
 
     # -- helpers ------------------------------------------------------------------------------
 
