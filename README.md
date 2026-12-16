@@ -90,3 +90,51 @@ docker compose run --rm -v "$PWD/realm.json:/tmp/realm.json" miner import-keyclo
 
 The miner also works from CSV, without a database: `generate --no-db --csv-dir out`, then
 `mine --csv out/grants.csv`.
+
+## API
+
+| Method | Route | |
+|---|---|---|
+| GET | `/api/users?department=&page=&pageSize=` | Users, paginated |
+| GET | `/api/users/{id}/permissions` | Grants, each marked `role` or `direct` |
+| GET | `/api/permissions` | Permission catalogue with risk level |
+| GET | `/api/mining-runs` | Run history with metrics |
+| GET | `/api/mining-runs/{id}/roles` | Proposed roles, members, and any SoD rule they break |
+| GET, POST | `/api/sod/rules` | List or add rules |
+| GET, DELETE | `/api/sod/rules/{id}` | Read or remove a rule |
+| GET | `/api/sod/violations?severity=` | Users currently breaking a rule |
+| POST | `/api/access-requests/check` | Would this grant create a violation? |
+| GET | `/api/reports/summary` | KPIs |
+| GET | `/health` | Health, including the database |
+
+Asking for `ERP.payment.approve` for an AP clerk, who already creates vendors and payments (ids vary):
+
+```bash
+curl -X POST localhost:8080/api/access-requests/check \
+  -H 'Content-Type: application/json' -d '{"userId": 509, "permissionId": 50}'
+```
+```json
+{
+  "userId": 509,
+  "permissionId": 50,
+  "permissionCode": "ERP.payment.approve",
+  "alreadyHeld": false,
+  "allowed": false,
+  "conflicts": [
+    {
+      "ruleId": 6,
+      "ruleName": "Create vendor vs approve payment",
+      "severity": "high",
+      "conflictingPermissionId": 45,
+      "conflictingPermissionCode": "ERP.vendor.create"
+    },
+    {
+      "ruleId": 7,
+      "ruleName": "Create payment vs approve payment",
+      "severity": "high",
+      "conflictingPermissionId": 49,
+      "conflictingPermissionCode": "ERP.payment.create"
+    }
+  ]
+}
+```
