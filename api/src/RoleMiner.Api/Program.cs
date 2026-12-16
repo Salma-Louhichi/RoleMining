@@ -11,6 +11,9 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
         ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(maxRetryCount: 5));
 });
+builder.Services.AddProblemDetails();
+// malformed JSON bodies are a 400 ProblemDetails, also in Development (where the default is to throw)
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
@@ -20,6 +23,9 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 app.MapHealthChecks("/health");
 
