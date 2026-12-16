@@ -111,3 +111,26 @@ def write_dataset(engine: Engine, ds: Dataset) -> dict[str, int]:
         counts = {t: conn.execute(text(f"SELECT COUNT(*) FROM [{t}]")).scalar_one()
                   for t in ("Users", "Permissions", "UserPermissions", "SodRules")}
     return counts
+
+
+# -- reading -------------------------------------------------------------------------------------
+
+def load_grants(engine: Engine, source: str | None = "synthetic") -> pd.DataFrame:
+    sql = ("SELECT u.Username AS username, u.JobTitle AS job_title, u.TrueRole AS true_role, "
+           "p.Code AS permission_code FROM UserPermissions up "
+           "JOIN Users u ON u.Id = up.UserId JOIN Permissions p ON p.Id = up.PermissionId")
+    params = {}
+    if source:
+        sql += " WHERE u.Source = :source"
+        params["source"] = source
+    with engine.connect() as conn:
+        return pd.read_sql(text(sql), conn, params=params)
+
+
+def load_sod_rules(engine: Engine) -> pd.DataFrame:
+    sql = ("SELECT r.Name AS name, a.Code AS permission_a, b.Code AS permission_b, "
+           "r.Severity AS severity FROM SodRules r "
+           "JOIN Permissions a ON a.Id = r.PermissionAId "
+           "JOIN Permissions b ON b.Id = r.PermissionBId")
+    with engine.connect() as conn:
+        return pd.read_sql(text(sql), conn)
