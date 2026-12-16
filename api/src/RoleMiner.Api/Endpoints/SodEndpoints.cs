@@ -26,6 +26,10 @@ public static class SodEndpoints
             .WithSummary("Detective check: users who currently hold both sides of a rule")
             .WithDescription("Optional severity filter: low | medium | high.");
 
+        app.MapPost("/api/access-requests/check", CheckAccessRequest).WithTags("Access requests")
+            .WithSummary("Preventive check: would granting this permission to this user create an SoD violation?")
+            .WithDescription("Example body: {\"userId\": 12, \"permissionId\": 10}. allowed=false means the request " +
+                             "should be blocked or sent for an exception approval; conflicts lists the rules.");
         return app;
     }
 
@@ -93,4 +97,23 @@ public static class SodEndpoints
         return TypedResults.Ok(rows);
     }
 
+    private static async Task<Results<Ok<AccessCheckResponse>, ProblemHttpResult>> CheckAccessRequest(
+        AccessCheckRequest request, AppDbContext db, ISodService sod, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(u => u.Id == request.UserId, ct)) return Problems.NotFound("User", request.UserId);
+        var permission = await db.Permissions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PermissionId, ct);
+        if (permission is null) return Problems.NotFound("Permission", request.PermissionId);
+
+        var held = (await db.UserPermissions.Where(up => up.UserId == request.UserId)
+            .Select(up => up.PermissionId).ToListAsync(ct)).ToHashSet();
+        var rules = await SodQueries.LoadRulesAsync(db, ct);
+        var outcome = sod.CheckAccessRequest(held, request.PermissionId, rules);
+
+        var otherIds = outcome.Conflicts.Select(c => c.ConflictingPermissionId).ToList();
+        var codes = await db.Permissions.Where(p => otherIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+        var conflicts = outcome.Conflicts.Select(c => new ConflictDto(c.Rule.Id, c.Rule.Name, c.Rule.Severity,
+            c.ConflictingPermissionId, codes[c.ConflictingPermissionId])).ToList();
+        return TypedResults.Ok(new AccessCheckResponse(request.UserId, request.PermissionId, permission.Code,
+            outcome.AlreadyHeld, outcome.Allowed, conflicts));
+    }
 }
