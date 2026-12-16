@@ -1,0 +1,68 @@
+"""Role mining: Jaccard distance, clustering, cluster -> candidate role, quality metrics."""
+
+from __future__ import annotations
+
+import warnings
+from collections import Counter
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+from sklearn.cluster import DBSCAN, AgglomerativeClustering
+from sklearn.metrics import adjusted_rand_score, pairwise_distances, silhouette_score
+
+NOISE_LABEL = -1
+
+
+@dataclass
+class CandidateRole:
+    number: int  # 1-based, roles sorted by size
+    name: str
+    members: list[str]
+    permissions: dict[str, float]  # permission code -> support (share of members holding it)
+
+
+@dataclass
+class MiningResult:
+    algorithm: str
+    params: dict
+    labels: pd.Series  # username -> cluster label (-1 = outlier, DBSCAN only)
+    roles: list[CandidateRole]
+    silhouette: float
+    coverage: float
+    direct_grants: int
+    total_grants: int
+    ari: float | None = None
+    silhouette_curve: dict[int, float] = field(default_factory=dict)
+
+    @property
+    def role_count(self) -> int:
+        return len(self.roles)
+
+    @property
+    def outliers(self) -> list[str]:
+        return list(self.labels[self.labels == NOISE_LABEL].index)
+
+    def summary(self) -> dict:
+        return {
+            "algorithm": self.algorithm,
+            "params": self.params,
+            "role_count": self.role_count,
+            "silhouette": round(self.silhouette, 4),
+            "coverage": round(self.coverage, 4),
+            "direct_grants": self.direct_grants,
+            "total_grants": self.total_grants,
+            "ari": None if self.ari is None else round(self.ari, 4),
+            "outliers": len(self.outliers),
+        }
+
+
+def jaccard_distances(matrix: pd.DataFrame) -> np.ndarray:
+    """Pairwise Jaccard distances between users (rows). Shared absences are ignored, which is
+    what we want for sparse access data."""
+    data = matrix.to_numpy(dtype=bool)
+    with warnings.catch_warnings():
+        # all-zero rows only exist in hand-made tests; their distance is defined as 0
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        dist = pairwise_distances(data, metric="jaccard")
+    return np.nan_to_num(dist, nan=0.0)
