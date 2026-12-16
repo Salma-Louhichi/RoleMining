@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+REQUIRED_CSV_COLUMNS = ("username", "permission_code")
+
 
 def build_matrix(grants: pd.DataFrame, user_col: str = "username",
                  perm_col: str = "permission_code") -> pd.DataFrame:
@@ -25,3 +27,15 @@ def build_matrix(grants: pd.DataFrame, user_col: str = "username",
     matrix.index.name = user_col
     matrix.columns.name = perm_col
     return matrix
+
+
+def load_grants_csv(path: str | Path) -> pd.DataFrame:
+    """Read grants from CSV: username, permission_code [, department, job_title, true_role]."""
+    df = pd.read_csv(path, dtype=str)
+    df.columns = [c.strip().lower() for c in df.columns]
+    missing = set(REQUIRED_CSV_COLUMNS) - set(df.columns)
+    if missing:
+        raise ValueError(f"{path}: missing CSV columns {sorted(missing)}")
+    for col in df.columns:
+        df[col] = df[col].str.strip()
+    return df.dropna(subset=list(REQUIRED_CSV_COLUMNS))
