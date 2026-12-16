@@ -22,6 +22,10 @@ public static class SodEndpoints
                              "{\"name\":\"Create vendor vs approve payment\",\"permissionAId\":5,\"permissionBId\":10," +
                              "\"severity\":\"high\"}");
         g.MapDelete("/rules/{id:int}", DeleteRule).WithSummary("Remove a rule");
+        g.MapGet("/violations", ListViolations)
+            .WithSummary("Detective check: users who currently hold both sides of a rule")
+            .WithDescription("Optional severity filter: low | medium | high.");
+
         return app;
     }
 
@@ -66,6 +70,27 @@ public static class SodEndpoints
     {
         var deleted = await db.SodRules.Where(r => r.Id == id).ExecuteDeleteAsync(ct);
         return deleted == 0 ? Problems.NotFound("SoD rule", id) : TypedResults.NoContent();
+    }
+
+    private static async Task<Results<Ok<List<SodViolationDto>>, ValidationProblem>> ListViolations(
+        string? severity, AppDbContext db, CancellationToken ct)
+    {
+        if (severity is not null && !Severity.IsValid(severity))
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["severity"] = [$"severity must be one of: {string.Join(", ", Severity.All)}."],
+            });
+
+        var query = from v in db.SodViolations
+                    join u in db.Users on v.UserId equals u.Id
+                    select new { v, u.Username };
+        if (severity is not null) query = query.Where(x => x.v.Severity == severity);
+        var rows = await query
+            .OrderBy(x => x.v.Severity == Severity.High ? 0 : x.v.Severity == Severity.Medium ? 1 : 2)
+            .ThenBy(x => x.v.RuleId).ThenBy(x => x.Username)
+            .Select(x => new SodViolationDto(x.v.RuleId, x.v.RuleName, x.v.Severity, x.v.UserId, x.Username))
+            .ToListAsync(ct);
+        return TypedResults.Ok(rows);
     }
 
 }
