@@ -17,3 +17,11 @@ def test_generate_to_csv_then_mine_from_csv(tmp_path, capsys):
     assert out["ari"] >= 0.85
     assert (report / "agglomerative-jaccard-summary.json").exists()
     assert (report / "agglomerative-jaccard-confusion.csv").exists()
+
+
+def test_import_keycloak_without_db(capsys):
+    from pathlib import Path
+    fixture = Path(__file__).parent / "fixtures" / "sample-realm.json"
+    assert main(["import-keycloak", str(fixture), "--no-db"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"users": 3, "grants": 7, "permissions": 6}

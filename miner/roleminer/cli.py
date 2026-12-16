@@ -116,6 +116,17 @@ def cmd_mine(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import_keycloak(args: argparse.Namespace) -> int:
+    from roleminer.keycloak_import import load_export, parse_realm
+    users, grants, perms = parse_realm(load_export(args.path))
+    out: dict = {"users": len(users), "grants": len(grants), "permissions": len(perms)}
+    if not args.no_db:
+        from roleminer.db import get_engine, replace_source
+        out["database"] = replace_source(get_engine(), users, grants, perms, "keycloak")
+    _print(out)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="roleminer", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -146,6 +157,10 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--no-db", action="store_true", help="do not store the run")
     m.set_defaults(func=cmd_mine)
 
+    k = sub.add_parser("import-keycloak", help="load users and roles from a realm export")
+    k.add_argument("path", help="realm export JSON file, or the export directory")
+    k.add_argument("--no-db", action="store_true")
+    k.set_defaults(func=cmd_import_keycloak)
     return p
 
 
