@@ -185,3 +185,14 @@ class DatasetGenerator:
         first = FIRST_NAMES[int(self.rng.integers(len(FIRST_NAMES)))]
         last = LAST_NAMES[int(self.rng.integers(len(LAST_NAMES)))]
         return f"{first[0]}{last}{i:04d}"
+
+
+def violating_users(grants: pd.DataFrame, sod_rules: pd.DataFrame) -> set[str]:
+    """Users holding both sides of at least one rule (the detective SoD check, in Pandas)."""
+    held = grants.groupby("username")["permission_code"].apply(set)
+    out: set[str] = set()
+    for _, rule in sod_rules.iterrows():
+        for user, perms in held.items():
+            if rule["permission_a"] in perms and rule["permission_b"] in perms:
+                out.add(str(user))
+    return out
