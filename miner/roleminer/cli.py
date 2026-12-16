@@ -37,6 +37,45 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mine(args: argparse.Namespace) -> int:
+    engine = None
+    sod_rules = None
+    if args.csv:
+        grants = load_grants_csv(args.csv)
+    else:
+        from roleminer.db import get_engine, load_grants, load_sod_rules
+        engine = get_engine()
+        grants = load_grants(engine, None if args.source == "all" else args.source)
+        sod_rules = load_sod_rules(engine)
+    if grants.empty:
+        print("no grants found: run `generate` or an import first", file=sys.stderr)
+        return 1
+    matrix = build_matrix(grants)
+    per_user = grants.drop_duplicates("username").set_index("username")
+    job_titles = per_user.get("job_title")
+    true_roles = per_user.get("true_role")
+
+    miner = RoleMiner(threshold=args.threshold)
+    if args.algorithm == "dbscan":
+        result = miner.mine_dbscan(matrix, eps=args.eps, min_samples=args.min_samples,
+                                   job_titles=job_titles, true_roles=true_roles)
+    else:
+        result = miner.mine_agglomerative(matrix, k_min=args.k_min, k_max=args.k_max, k=args.k,
+                                          job_titles=job_titles, true_roles=true_roles)
+    out = result.summary()
+    if result.silhouette_curve:
+        out["silhouette_curve"] = {k: round(v, 4) for k, v in result.silhouette_curve.items()}
+    out["roles"] = [f"{r.name}: {len(r.members)} members, {len(r.permissions)} permissions"
+                    for r in result.roles]
+    if sod_rules is not None:
+        out["toxic_roles"] = toxic_roles(result.roles, sod_rules)
+    if engine is not None and not args.no_db:
+        from roleminer.db import write_mining_result
+        out["run_id"] = write_mining_result(engine, result)
+    _print(out)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="roleminer", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -51,6 +90,21 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--csv-dir", help="also write grants.csv and sod_rules.csv here")
     g.add_argument("--no-db", action="store_true", help="do not touch the database")
     g.set_defaults(func=cmd_generate)
+
+    m = sub.add_parser("mine", help="mine candidate roles and store the run")
+    m.add_argument("--algorithm", choices=["agglomerative", "dbscan"], default="agglomerative")
+    m.add_argument("--k-min", type=int, default=4)
+    m.add_argument("--k-max", type=int, default=15)
+    m.add_argument("--k", type=int, help="fixed number of roles (skips the silhouette sweep)")
+    m.add_argument("--eps", type=float, default=0.25, help="DBSCAN neighbourhood radius")
+    m.add_argument("--min-samples", type=int, default=5)
+    m.add_argument("--threshold", type=float, default=0.8,
+                   help="share of members that must hold a permission for it to join the role")
+    m.add_argument("--source", default="synthetic", help="synthetic | keycloak | all")
+    m.add_argument("--csv", help="mine a grants CSV instead of the database")
+    m.add_argument("--report-dir", help="write summary JSON, confusion CSV and silhouette chart")
+    m.add_argument("--no-db", action="store_true", help="do not store the run")
+    m.set_defaults(func=cmd_mine)
 
     return p
 
