@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RoleMiner.Api.Data;
+using RoleMiner.Api.Endpoints;
 using RoleMiner.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -44,6 +45,7 @@ app.UseSwaggerUI(o =>
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapHealthChecks("/health");
 
+app.MapDirectoryEndpoints();
 
 app.Run();
 
