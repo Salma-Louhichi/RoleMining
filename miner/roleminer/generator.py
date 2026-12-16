@@ -100,7 +100,7 @@ class DatasetGenerator:
 
         missing = self._drop_missing(held)
         extra = self._add_extra(held, round(cfg.extra_rate * base_grants))
-        planted: list[str] = []
+        planted = self._plant_conflicts(held, users)
 
         grants = pd.DataFrame(
             [(u["username"], code) for u, perms in zip(users, held, strict=True)
@@ -152,6 +152,29 @@ class DatasetGenerator:
             held[u].add(code)
             added += 1
         return added
+
+    def _plant_conflicts(self, held: list[set[str]], users: list[dict]) -> list[str]:
+        n = self.config.sod_conflicts
+        if n == 0:
+            return []
+        candidates = [i for i, perms in enumerate(held)
+                      if any(r.permission_a in perms or r.permission_b in perms
+                             for r in self.sod_rules)]
+        order = list(self.rng.permutation(candidates))
+        rest = [i for i in self.rng.permutation(len(held)) if i not in set(candidates)]
+        planted: list[str] = []
+        for u in (order + rest)[:n]:
+            perms = held[u]
+            options = [r for r in self.sod_rules
+                       if r.permission_a in perms or r.permission_b in perms]
+            if options:
+                rule = options[int(self.rng.integers(len(options)))]
+                perms |= {rule.permission_a, rule.permission_b}
+            else:
+                rule = self.sod_rules[int(self.rng.integers(len(self.sod_rules)))]
+                perms |= {rule.permission_a, rule.permission_b}
+            planted.append(users[u]["username"])
+        return planted
 
     # -- helpers ------------------------------------------------------------------------------
 
