@@ -21,3 +21,15 @@ services:
     ports: ["${API_PORT:-8080}:8080"]
     depends_on:
       sqlserver: { condition: service_healthy }
+
+  # one-off jobs: docker compose run --rm miner generate | mine | import-keycloak
+  miner:
+    build: ./miner
+    profiles: ["jobs"]
+    environment:
+      MSSQL_HOST: sqlserver
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD}"
+    volumes:
+      - ./reports:/app/reports
+    depends_on:
+      sqlserver: { condition: service_healthy }
