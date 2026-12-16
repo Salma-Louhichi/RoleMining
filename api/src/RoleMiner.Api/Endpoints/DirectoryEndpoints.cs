@@ -19,6 +19,8 @@ public static class DirectoryEndpoints
             .WithDescription("Uses the latest mining run unless runId is given. Direct grants are what an access " +
                              "review should look at.");
 
+        app.MapGet("/api/permissions", ListPermissions).WithTags("Permissions")
+            .WithSummary("Permission catalogue with risk level and number of holders");
         return app;
     }
 
@@ -70,4 +72,12 @@ public static class DirectoryEndpoints
         return TypedResults.Ok(new UserPermissionsDto(user.Id, user.Username, run, items));
     }
 
+    private static async Task<Ok<List<PermissionDto>>> ListPermissions(AppDbContext db, CancellationToken ct)
+    {
+        var items = await db.Permissions.AsNoTracking().OrderBy(p => p.Code)
+            .Select(p => new PermissionDto(p.Id, p.Code, p.Application, p.RiskLevel,
+                db.UserPermissions.Count(up => up.PermissionId == p.Id)))
+            .ToListAsync(ct);
+        return TypedResults.Ok(items);
+    }
 }
