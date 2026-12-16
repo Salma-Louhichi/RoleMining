@@ -37,6 +37,44 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_report(result: MiningResult, grants: pd.DataFrame, sod_rules: pd.DataFrame | None,
+                  report_dir: Path) -> None:
+    report_dir.mkdir(parents=True, exist_ok=True)
+    prefix = result.algorithm
+    (report_dir / f"{prefix}-summary.json").write_text(json.dumps({
+        **result.summary(),
+        "silhouette_curve": result.silhouette_curve,
+        "roles": [{"name": r.name, "members": len(r.members), "permissions": r.permissions}
+                  for r in result.roles],
+        "toxic_roles": toxic_roles(result.roles, sod_rules) if sod_rules is not None else {},
+    }, indent=2))
+    if "true_role" in grants and grants["true_role"].notna().all():
+        truth = grants.drop_duplicates("username").set_index("username")["true_role"]
+        confusion_table(result, truth).to_csv(report_dir / f"{prefix}-confusion.csv")
+    if result.silhouette_curve:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+        except ImportError:  # optional extra: pip install -e ".[report]"
+            return
+        ks = sorted(result.silhouette_curve)
+        fig, ax = plt.subplots(figsize=(6, 3.2), dpi=150)
+        ax.plot(ks, [result.silhouette_curve[k] for k in ks], marker="o", color="#2a6f97")
+        best = result.params["k"]
+        ax.axvline(best, color="#999", linestyle="--", linewidth=1)
+        ax.annotate(f"k = {best}", (best, result.silhouette_curve[best]),
+                    textcoords="offset points", xytext=(8, 2), fontsize=9)
+        ax.set_xlabel("number of roles (k)")
+        ax.set_ylabel("silhouette score")
+        ax.set_xticks(ks)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(report_dir / "silhouette-vs-k.png")
+        plt.close(fig)
+
+
 def cmd_mine(args: argparse.Namespace) -> int:
     engine = None
     sod_rules = None
@@ -72,6 +110,8 @@ def cmd_mine(args: argparse.Namespace) -> int:
     if engine is not None and not args.no_db:
         from roleminer.db import write_mining_result
         out["run_id"] = write_mining_result(engine, result)
+    if args.report_dir:
+        _write_report(result, grants, sod_rules, Path(args.report_dir))
     _print(out)
     return 0
 
