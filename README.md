@@ -168,3 +168,19 @@ cd api && dotnet test       # needs the .NET 10 SDK and Docker
 ```
 
 GitHub Actions runs all of this, with test reports and a coverage summary.
+
+## Limits
+
+- The data is synthetic, and its noise is simpler than real access data. Expect lower scores on a real
+  company.
+- Each user gets one mined role. A second role shows up as direct grants.
+- The Keycloak import reads direct realm and client roles, not roles inherited through groups. It has been
+  tested on a small sample export, which is too small to mine meaningfully.
+- The API has no authentication and connects as `sa`. It is a local demo, not ready for production.
+
+## Next steps
+
+Keycloak-protected API with admin and auditor roles, an audit log for rule changes, and deployment to
+Azure after CI.
+
+Built with Claude Code.
