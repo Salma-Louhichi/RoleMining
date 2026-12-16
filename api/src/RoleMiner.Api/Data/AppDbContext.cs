@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CandidateRole> CandidateRoles => Set<CandidateRole>();
     public DbSet<CandidateRolePermission> CandidateRolePermissions => Set<CandidateRolePermission>();
     public DbSet<CandidateRoleMember> CandidateRoleMembers => Set<CandidateRoleMember>();
+    public DbSet<SodRule> SodRules => Set<SodRule>();
+    public DbSet<SodViolation> SodViolations => Set<SodViolation>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -85,5 +87,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UserId);
         });
 
+        b.Entity<SodRule>(e =>
+        {
+            e.ToTable("SodRules", t =>
+            {
+                t.HasCheckConstraint("CK_SodRules_Distinct", "[PermissionAId] <> [PermissionBId]");
+                t.HasCheckConstraint("CK_SodRules_Severity", "[Severity] IN ('low','medium','high')");
+            });
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Severity).HasMaxLength(10);
+            e.HasOne(x => x.PermissionA).WithMany().HasForeignKey(x => x.PermissionAId)
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasOne(x => x.PermissionB).WithMany().HasForeignKey(x => x.PermissionBId)
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => new { x.PermissionAId, x.PermissionBId }).IsUnique();
+        });
+
+        b.Entity<SodViolation>(e =>
+        {
+            e.HasNoKey();
+            e.ToView("SodViolations");
+        });
     }
 }
