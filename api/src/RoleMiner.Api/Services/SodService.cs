@@ -18,6 +18,14 @@ public sealed class SodService : ISodService
         return new AccessCheckOutcome(held.Contains(requestedPermissionId), conflicts);
     }
 
+    public IReadOnlyList<SodRuleInfo> FindViolatedRules(IReadOnlyCollection<int> permissionIds,
+        IEnumerable<SodRuleInfo> rules)
+    {
+        var set = permissionIds as ISet<int> ?? permissionIds.ToHashSet();
+        return rules.Where(r => set.Contains(r.PermissionAId) && set.Contains(r.PermissionBId))
+            .OrderBy(r => SeverityRank(r.Severity)).ThenBy(r => r.Id).ToList();
+    }
+
     private static int SeverityRank(string severity) => severity switch
     {
         Severity.High => 0,

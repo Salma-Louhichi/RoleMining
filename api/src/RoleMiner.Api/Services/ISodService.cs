@@ -27,4 +27,7 @@ public interface ISodService
     AccessCheckOutcome CheckAccessRequest(IReadOnlyCollection<int> heldPermissionIds, int requestedPermissionId,
         IEnumerable<SodRuleInfo> rules);
 
+    /// <summary>Detective check: rules for which the set holds both sides (a user's grants, or a mined role).</summary>
+    IReadOnlyList<SodRuleInfo> FindViolatedRules(IReadOnlyCollection<int> permissionIds, IEnumerable<SodRuleInfo> rules);
+
 }
