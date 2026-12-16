@@ -30,4 +30,7 @@ public interface ISodService
     /// <summary>Detective check: rules for which the set holds both sides (a user's grants, or a mined role).</summary>
     IReadOnlyList<SodRuleInfo> FindViolatedRules(IReadOnlyCollection<int> permissionIds, IEnumerable<SodRuleInfo> rules);
 
+    /// <summary>Validates a new rule against the catalogue and the existing rules. Empty result = valid.</summary>
+    IDictionary<string, string[]> ValidateNewRule(Dtos.CreateSodRuleRequest request, ISet<int> knownPermissionIds,
+        IEnumerable<SodRuleInfo> existingRules);
 }
