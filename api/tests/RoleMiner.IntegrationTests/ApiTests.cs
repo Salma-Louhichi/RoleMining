@@ -132,4 +132,74 @@ public sealed class ApiTests(ApiFixture fx) : IAsyncLifetime
     public async Task Unknown_run_returns_404() =>
         await GetJson("/api/mining-runs/999999/roles", HttpStatusCode.NotFound);
 
+    // -- SoD rules and violations -------------------------------------------------------------------
+
+    [Fact]
+    public async Task Seeded_violation_is_detected()
+    {
+        var violations = (await GetJson("/api/sod/violations")).AsArray();
+
+        // clerk2 holds vendor.create + payment.create + payment.approve: two high rules
+        Assert.Equal(2, violations.Count);
+        Assert.All(violations, v => Assert.Equal("clerk2", v!["username"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Creating_a_rule_makes_its_violation_appear_and_deleting_removes_it()
+    {
+        var rulesBefore = (await GetJson("/api/sod/rules")).AsArray().Count;
+        // clerk1 holds gl.read and vendor.create: a (made-up) rule on that pair must flag clerk1
+        var create = await Client.PostAsJsonAsync("/api/sod/rules",
+            new { name = "Read GL vs create vendor", permissionAId = _seed.GlRead, permissionBId = _seed.VendorCreate,
+                severity = "low" });
+
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var created = await Body(create);
+        var ruleId = created["id"]!.GetValue<int>();
+        Assert.Equal("ERP.gl.read", created["permissionACode"]!.GetValue<string>());
+        Assert.EndsWith($"/api/sod/rules/{ruleId}", create.Headers.Location!.ToString());
+        Assert.Equal(rulesBefore + 1, (await GetJson("/api/sod/rules")).AsArray().Count);
+
+        var low = (await GetJson("/api/sod/violations?severity=low")).AsArray();
+        Assert.Equal(["clerk1", "clerk2"], low.Select(v => v!["username"]!.GetValue<string>()).Order());
+
+        var delete = await Client.DeleteAsync($"/api/sod/rules/{ruleId}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        Assert.Empty((await GetJson("/api/sod/violations?severity=low")).AsArray());
+    }
+
+    [Fact]
+    public async Task Duplicate_rule_in_reverse_order_is_rejected()
+    {
+        var response = await Client.PostAsJsonAsync("/api/sod/rules",
+            new { name = "dup", permissionAId = _seed.PaymentApprove, permissionBId = _seed.VendorCreate,
+                severity = "high" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await Body(response))["errors"]!;
+        Assert.Contains("already covers", errors["PermissionBId"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Invalid_rule_returns_validation_problem_for_each_field()
+    {
+        var response = await Client.PostAsJsonAsync("/api/sod/rules",
+            new { name = "", permissionAId = 999999, permissionBId = 999999, severity = "critical" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await Body(response))["errors"]!.AsObject();
+        Assert.Equal(["Name", "PermissionAId", "PermissionBId", "Severity"], errors.Select(e => e.Key).Order());
+    }
+
+    [Fact]
+    public async Task Deleting_unknown_rule_returns_404()
+    {
+        var response = await Client.DeleteAsync("/api/sod/rules/999999");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Bad_severity_filter_returns_400() =>
+        await GetJson("/api/sod/violations?severity=urgent", HttpStatusCode.BadRequest);
+
 }
