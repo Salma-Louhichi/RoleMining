@@ -99,3 +99,30 @@ class RoleMiner:
             raise ValueError(f"need at least {k_min + 1} users to try k={k_min}")
         return {k: self.silhouette(distances, self.agglomerative_labels(distances, k))
                 for k in range(k_min, k_max + 1)}
+
+    # -- cluster -> role, metrics ---------------------------------------------------------------
+
+    def extract_roles(self, matrix: pd.DataFrame, labels: np.ndarray,
+                      job_titles: pd.Series | None = None) -> tuple[list[CandidateRole],
+                                                                   dict[int, int]]:
+        """A permission belongs to a role when >= threshold of the cluster's members hold it.
+        Returns the roles (largest first) and a map cluster label -> role number."""
+        clusters = [c for c in pd.unique(labels) if c != NOISE_LABEL]
+        clusters.sort(key=lambda c: (-int((labels == c).sum()), int(c)))
+        roles: list[CandidateRole] = []
+        number_of: dict[int, int] = {}
+        for number, cluster in enumerate(clusters, start=1):
+            members_mask = labels == cluster
+            members = list(matrix.index[members_mask])
+            support = matrix[members_mask].mean(axis=0)
+            perms = {str(code): round(float(s), 4) for code, s in support.items()
+                     if s >= self.threshold - 1e-9}
+            title = "role"
+            if job_titles is not None:
+                titles = job_titles.reindex(members).dropna()
+                if not titles.empty:
+                    title = Counter(titles).most_common(1)[0][0]
+            name = f"{title} (role {number})"
+            roles.append(CandidateRole(number, name, members, perms))
+            number_of[int(cluster)] = number
+        return roles, number_of
