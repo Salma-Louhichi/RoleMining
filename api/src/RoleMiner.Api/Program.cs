@@ -46,6 +46,7 @@ app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapHealthChecks("/health");
 
 app.MapDirectoryEndpoints();
+app.MapMiningEndpoints();
 
 app.Run();
 
