@@ -66,3 +66,27 @@ flowchart LR
 
 Python does the data science; C# owns the SoD rules and the API. They share only the database. EF Core
 migrations own the schema ([readable copy](db/schema.sql)), and Python only reads and writes rows.
+
+## Run it
+
+You need Docker. On Apple Silicon, enable Rosetta emulation in Docker Desktop (the SQL Server image is
+x86 only).
+
+```bash
+cp .env.example .env        # then set your own password
+docker compose up -d --build
+docker compose run --rm miner generate --users 500 --seed 42
+docker compose run --rm miner mine --k-min 4 --k-max 15 --threshold 0.8
+```
+
+Open <http://localhost:8080/swagger>. If port 8080 is taken, change `API_PORT` in `.env`.
+
+`generate` **replaces everything** in the database. Other commands:
+
+```bash
+docker compose run --rm miner mine --algorithm dbscan --eps 0.25
+docker compose run --rm -v "$PWD/realm.json:/tmp/realm.json" miner import-keycloak /tmp/realm.json
+```
+
+The miner also works from CSV, without a database: `generate --no-db --csv-dir out`, then
+`mine --csv out/grants.csv`.
