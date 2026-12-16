@@ -126,3 +126,21 @@ class RoleMiner:
             roles.append(CandidateRole(number, name, members, perms))
             number_of[int(cluster)] = number
         return roles, number_of
+
+    @staticmethod
+    def coverage(matrix: pd.DataFrame, labels: np.ndarray, roles: list[CandidateRole],
+                 number_of: dict[int, int]) -> tuple[float, int, int]:
+        """(coverage, direct_grants, total_grants). A grant is explained when it is part of the
+        role of the user's own cluster; everything else is a direct grant (incl. outliers)."""
+        role_perms = {r.number: set(r.permissions) for r in roles}
+        cols = np.array(matrix.columns)
+        data = matrix.to_numpy(dtype=bool)
+        explained = 0
+        total = int(data.sum())
+        for row, label in zip(data, labels, strict=True):
+            if label == NOISE_LABEL:
+                continue
+            perms = role_perms[number_of[int(label)]]
+            explained += sum(1 for code in cols[row] if code in perms)
+        cov = explained / total if total else 0.0
+        return cov, total - explained, total
