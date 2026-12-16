@@ -82,3 +82,20 @@ class RoleMiner:
     def agglomerative_labels(distances: np.ndarray, k: int) -> np.ndarray:
         model = AgglomerativeClustering(n_clusters=k, metric="precomputed", linkage="average")
         return model.fit_predict(distances)
+
+    @staticmethod
+    def silhouette(distances: np.ndarray, labels: np.ndarray) -> float:
+        mask = labels != NOISE_LABEL
+        if len(set(labels[mask])) < 2 or len(set(labels[mask])) >= mask.sum():
+            return 0.0
+        return float(silhouette_score(distances[np.ix_(mask, mask)], labels[mask],
+                                      metric="precomputed"))
+
+    def sweep_k(self, distances: np.ndarray, k_min: int, k_max: int) -> dict[int, float]:
+        """Silhouette score for each k in [k_min, k_max] (clamped to what the data allows)."""
+        n = distances.shape[0]
+        k_min, k_max = max(2, k_min), min(k_max, n - 1)
+        if k_min > k_max:
+            raise ValueError(f"need at least {k_min + 1} users to try k={k_min}")
+        return {k: self.silhouette(distances, self.agglomerative_labels(distances, k))
+                for k in range(k_min, k_max + 1)}
