@@ -100,6 +100,23 @@ class RoleMiner:
         return {k: self.silhouette(distances, self.agglomerative_labels(distances, k))
                 for k in range(k_min, k_max + 1)}
 
+    # -- full runs ----------------------------------------------------------------------------
+
+    def mine_agglomerative(self, matrix: pd.DataFrame, k_min: int = 4, k_max: int = 15,
+                           k: int | None = None, job_titles: pd.Series | None = None,
+                           true_roles: pd.Series | None = None) -> MiningResult:
+        distances = jaccard_distances(matrix)
+        curve: dict[int, float] = {}
+        if k is None:
+            curve = self.sweep_k(distances, k_min, k_max)
+            # best silhouette; ties go to the smaller k (fewer roles is easier to govern)
+            k = max(curve, key=lambda kk: (round(curve[kk], 10), -kk))
+        labels = self.agglomerative_labels(distances, k)
+        params = {"k": int(k), "k_min": k_min, "k_max": k_max, "threshold": self.threshold,
+                  "linkage": "average", "metric": "jaccard"}
+        return self._result("agglomerative-jaccard", params, matrix, distances, labels,
+                            job_titles, true_roles, curve)
+
     # -- cluster -> role, metrics ---------------------------------------------------------------
 
     def extract_roles(self, matrix: pd.DataFrame, labels: np.ndarray,
@@ -144,3 +161,26 @@ class RoleMiner:
             explained += sum(1 for code in cols[row] if code in perms)
         cov = explained / total if total else 0.0
         return cov, total - explained, total
+
+    def _result(self, algorithm: str, params: dict, matrix: pd.DataFrame,
+                distances: np.ndarray, labels: np.ndarray, job_titles: pd.Series | None,
+                true_roles: pd.Series | None, curve: dict[int, float]) -> MiningResult:
+        roles, number_of = self.extract_roles(matrix, labels, job_titles)
+        cov, direct, total = self.coverage(matrix, labels, roles, number_of)
+        ari = None
+        if true_roles is not None:
+            truth = true_roles.reindex(matrix.index)
+            if truth.notna().all():
+                ari = float(adjusted_rand_score(truth.to_numpy(), labels))
+        return MiningResult(
+            algorithm=algorithm,
+            params=params,
+            labels=pd.Series(labels, index=matrix.index, name="cluster"),
+            roles=roles,
+            silhouette=self.silhouette(distances, labels),
+            coverage=cov,
+            direct_grants=direct,
+            total_grants=total,
+            ari=ari,
+            silhouette_curve=curve,
+        )
