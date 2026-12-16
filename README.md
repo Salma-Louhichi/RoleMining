@@ -39,3 +39,30 @@ The number of roles is chosen by the best silhouette score:
 ![Silhouette score by number of roles, peaking at 8](docs/results/silhouette-vs-k.png)
 
 [True roles against proposed roles](docs/results/agglomerative-jaccard-confusion.csv), as counts of users.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Python["miner/ (Python)"]
+    G[generator.py<br/>synthetic users and grants]
+    K[keycloak_import.py<br/>realm export JSON]
+    M[mining.py<br/>Pandas + scikit-learn]
+  end
+  DB[(SQL Server 2022)]
+  subgraph Dotnet["api/ (C# / .NET 10)"]
+    A[ASP.NET Core API<br/>EF Core]
+    S[SodService]
+  end
+  C[Swagger UI / curl]
+  G --> DB
+  K --> DB
+  DB --> M
+  M -- candidate roles + metrics --> DB
+  DB <--> A
+  A --> S
+  C -- REST/JSON --> A
+```
+
+Python does the data science; C# owns the SoD rules and the API. They share only the database. EF Core
+migrations own the schema ([readable copy](db/schema.sql)), and Python only reads and writes rows.
