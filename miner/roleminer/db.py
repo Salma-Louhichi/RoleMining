@@ -113,6 +113,35 @@ def write_dataset(engine: Engine, ds: Dataset) -> dict[str, int]:
     return counts
 
 
+def write_mining_result(engine: Engine, result: MiningResult) -> int:
+    """Store a run, its candidate roles, their permissions (with support) and members."""
+    with engine.begin() as conn:
+        perm_ids = _id_map(conn, "SELECT Code, Id FROM Permissions")
+        user_ids = _id_map(conn, "SELECT Username, Id FROM Users")
+        run_id = conn.execute(text(
+            "INSERT INTO MiningRuns (Algorithm, ParamsJson, RoleCount, Silhouette, Coverage, "
+            "DirectGrants, Ari) OUTPUT INSERTED.Id "
+            "VALUES (:alg, :params, :roles, :sil, :cov, :direct, :ari)"), {
+            "alg": result.algorithm,
+            "params": json.dumps(result.params),
+            "roles": result.role_count,
+            "sil": result.silhouette,
+            "cov": result.coverage,
+            "direct": result.direct_grants,
+            "ari": result.ari,
+        }).scalar_one()
+        for role in result.roles:
+            role_id = conn.execute(text(
+                "INSERT INTO CandidateRoles (RunId, Name, MemberCount) OUTPUT INSERTED.Id "
+                "VALUES (:run, :name, :count)"),
+                {"run": run_id, "name": role.name, "count": len(role.members)}).scalar_one()
+            insert_rows(conn, "CandidateRolePermissions", ["RoleId", "PermissionId", "Support"],
+                        [(role_id, perm_ids[c], s) for c, s in role.permissions.items()])
+            insert_rows(conn, "CandidateRoleMembers", ["RoleId", "UserId"],
+                        [(role_id, user_ids[str(m)]) for m in role.members])
+    return int(run_id)
+
+
 # -- reading -------------------------------------------------------------------------------------
 
 def load_grants(engine: Engine, source: str | None = "synthetic") -> pd.DataFrame:
