@@ -8,6 +8,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User> Users => Set<User>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<UserPermission> UserPermissions => Set<UserPermission>();
+    public DbSet<MiningRun> MiningRuns => Set<MiningRun>();
+    public DbSet<CandidateRole> CandidateRoles => Set<CandidateRole>();
+    public DbSet<CandidateRolePermission> CandidateRolePermissions => Set<CandidateRolePermission>();
+    public DbSet<CandidateRoleMember> CandidateRoleMembers => Set<CandidateRoleMember>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -43,6 +47,42 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Permission).WithMany().HasForeignKey(x => x.PermissionId)
                 .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(x => x.PermissionId);
+        });
+
+        b.Entity<MiningRun>(e =>
+        {
+            e.ToTable("MiningRuns");
+            e.Property(x => x.StartedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(x => x.Algorithm).HasMaxLength(50);
+        });
+
+        b.Entity<CandidateRole>(e =>
+        {
+            e.ToTable("CandidateRoles");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasOne(x => x.Run).WithMany(r => r.Roles).HasForeignKey(x => x.RunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CandidateRolePermission>(e =>
+        {
+            e.ToTable("CandidateRolePermissions");
+            e.HasKey(x => new { x.RoleId, x.PermissionId });
+            e.HasOne<CandidateRole>().WithMany(r => r.Permissions).HasForeignKey(x => x.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Permission).WithMany().HasForeignKey(x => x.PermissionId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        b.Entity<CandidateRoleMember>(e =>
+        {
+            e.ToTable("CandidateRoleMembers");
+            e.HasKey(x => new { x.RoleId, x.UserId });
+            e.HasOne<CandidateRole>().WithMany(r => r.Members).HasForeignKey(x => x.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.UserId);
         });
 
     }
