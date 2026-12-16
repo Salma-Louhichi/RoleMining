@@ -14,6 +14,12 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 builder.Services.AddProblemDetails();
 // malformed JSON bodies are a 400 ProblemDetails, also in Development (where the default is to throw)
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+{
+    doc.Info.Title = "RoleMiner API";
+    doc.Info.Description = "Role mining results and Segregation of Duties checks for access governance.";
+    return Task.CompletedTask;
+}));
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
@@ -27,6 +33,13 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+app.MapOpenApi();
+app.UseSwaggerUI(o =>
+{
+    o.SwaggerEndpoint("/openapi/v1.json", "RoleMiner API v1");
+    o.DocumentTitle = "RoleMiner API";
+});
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapHealthChecks("/health");
 
 
