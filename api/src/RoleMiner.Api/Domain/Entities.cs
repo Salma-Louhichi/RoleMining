@@ -74,3 +74,32 @@ public class CandidateRoleMember
     public int UserId { get; set; }
     public User User { get; set; } = null!;
 }
+
+public static class Severity
+{
+    public const string Low = "low";
+    public const string Medium = "medium";
+    public const string High = "high";
+    public static readonly IReadOnlyList<string> All = [Low, Medium, High];
+    public static bool IsValid(string? value) => value is not null && All.Contains(value);
+}
+
+public class SodRule
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    public int PermissionAId { get; set; }
+    public int PermissionBId { get; set; }
+    public required string Severity { get; set; }
+    public Permission PermissionA { get; set; } = null!;
+    public Permission PermissionB { get; set; } = null!;
+}
+
+/// <summary>Row of the SodViolations view: a user holding both permissions of a rule.</summary>
+public class SodViolation
+{
+    public int RuleId { get; set; }
+    public required string RuleName { get; set; }
+    public required string Severity { get; set; }
+    public int UserId { get; set; }
+}
