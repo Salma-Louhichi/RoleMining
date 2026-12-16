@@ -15,6 +15,12 @@ public static class SodEndpoints
         var g = app.MapGroup("/api/sod").WithTags("Segregation of Duties");
         g.MapGet("/rules", ListRules).WithSummary("List SoD rules");
         g.MapGet("/rules/{id:int}", GetRule).WithName("GetSodRule").WithSummary("Get one SoD rule");
+        g.MapPost("/rules", CreateRule)
+            .WithSummary("Add a rule")
+            .WithDescription("Two different, existing permissions; severity low|medium|high; a pair can only be " +
+                             "covered by one rule (in either order). Example: " +
+                             "{\"name\":\"Create vendor vs approve payment\",\"permissionAId\":5,\"permissionBId\":10," +
+                             "\"severity\":\"high\"}");
         return app;
     }
 
@@ -31,5 +37,27 @@ public static class SodEndpoints
         await RuleDtos(db.SodRules.Where(r => r.Id == id)).FirstOrDefaultAsync(ct) is { } rule
             ? TypedResults.Ok(rule)
             : Problems.NotFound("SoD rule", id);
+
+    private static async Task<Results<CreatedAtRoute<SodRuleDto>, ValidationProblem>> CreateRule(
+        CreateSodRuleRequest request, AppDbContext db, ISodService sod, CancellationToken ct)
+    {
+        var ids = new[] { request.PermissionAId, request.PermissionBId };
+        var known = (await db.Permissions.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+        var rules = await SodQueries.LoadRulesAsync(db, ct);
+        var errors = sod.ValidateNewRule(request, known, rules);
+        if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+
+        var rule = new SodRule
+        {
+            Name = request.Name.Trim(),
+            PermissionAId = request.PermissionAId,
+            PermissionBId = request.PermissionBId,
+            Severity = request.Severity,
+        };
+        db.SodRules.Add(rule);
+        await db.SaveChangesAsync(ct);
+        var dto = await RuleDtos(db.SodRules.Where(r => r.Id == rule.Id)).FirstAsync(ct);
+        return TypedResults.CreatedAtRoute(dto, "GetSodRule", new { id = rule.Id });
+    }
 
 }
