@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  checks: write # test-reporter publishes results as a check
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: miner } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: miner/pyproject.toml }
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest --junitxml=../reports/python.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: python-tests, path: reports/python.xml }
+      - uses: dorny/test-reporter@v3
+        # pull requests from forks get a read-only token and cannot publish checks
+        if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        with: { name: Python test report, path: reports/python.xml, reporter: java-junit }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
