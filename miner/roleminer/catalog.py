@@ -129,3 +129,25 @@ SOD_RULES: tuple[SodRuleDef, ...] = (
     SodRuleDef("Close deal vs approve discount", "CRM.deal.close", "CRM.discount.approve",
                "medium"),
 )
+
+PERMISSION_CODES: frozenset[str] = frozenset(p.code for p in PERMISSIONS)
+
+
+def validate_catalog() -> None:
+    """Fail fast if the catalogue is inconsistent (unknown codes, toxic true roles)."""
+    for role in ROLES:
+        unknown = role.permissions - PERMISSION_CODES
+        if unknown:
+            raise ValueError(f"role {role.name} uses unknown permissions {sorted(unknown)}")
+        for rule in SOD_RULES:
+            if {rule.permission_a, rule.permission_b} <= role.permissions:
+                raise ValueError(f"true role {role.name} breaks SoD rule {rule.name!r}")
+    for rule in SOD_RULES:
+        if not {rule.permission_a, rule.permission_b} <= PERMISSION_CODES:
+            raise ValueError(f"SoD rule {rule.name!r} uses unknown permissions")
+    total = sum(r.weight for r in ROLES)
+    if abs(total - 1.0) > 1e-9:
+        raise ValueError(f"role weights must sum to 1, got {total}")
+
+
+validate_catalog()
