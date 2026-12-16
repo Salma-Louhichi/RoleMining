@@ -206,3 +206,15 @@ def confusion_table(result: MiningResult, true_roles: pd.Series) -> pd.DataFrame
     proposed = pd.Series({u: names.get(u, "outlier") for u in result.labels.index})
     truth = true_roles.reindex(proposed.index)
     return pd.crosstab(truth.rename("true_role"), proposed.rename("proposed_role"))
+
+
+def toxic_roles(roles: list[CandidateRole], sod_rules: pd.DataFrame) -> dict[str, list[str]]:
+    """Proposed roles that contain both sides of an SoD rule (role name -> rule names).
+    The API runs the authoritative version of this check; this one is for reports."""
+    out: dict[str, list[str]] = {}
+    for role in roles:
+        hits = [r["name"] for _, r in sod_rules.iterrows()
+                if r["permission_a"] in role.permissions and r["permission_b"] in role.permissions]
+        if hits:
+            out[role.name] = hits
+    return out
