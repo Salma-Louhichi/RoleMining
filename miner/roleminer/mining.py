@@ -195,3 +195,14 @@ class RoleMiner:
             ari=ari,
             silhouette_curve=curve,
         )
+
+
+def confusion_table(result: MiningResult, true_roles: pd.Series) -> pd.DataFrame:
+    """True role (rows) x proposed role (columns), counts of users."""
+    names = {}
+    for role in result.roles:
+        for member in role.members:
+            names[member] = role.name
+    proposed = pd.Series({u: names.get(u, "outlier") for u in result.labels.index})
+    truth = true_roles.reindex(proposed.index)
+    return pd.crosstab(truth.rename("true_role"), proposed.rename("proposed_role"))
