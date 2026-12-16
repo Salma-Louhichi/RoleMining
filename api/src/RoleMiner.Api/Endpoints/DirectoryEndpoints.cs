@@ -14,6 +14,11 @@ public static class DirectoryEndpoints
         users.MapGet("/", ListUsers)
             .WithSummary("List users (paginated)")
             .WithDescription("Optional filter on department. page is 1-based; pageSize 1..200 (default 50).");
+        users.MapGet("/{id:int}/permissions", GetUserPermissions)
+            .WithSummary("A user's grants, each marked as coming from their mined role or as a direct grant")
+            .WithDescription("Uses the latest mining run unless runId is given. Direct grants are what an access " +
+                             "review should look at.");
+
         return app;
     }
 
@@ -30,6 +35,39 @@ public static class DirectoryEndpoints
             .Select(u => new UserDto(u.Id, u.Username, u.Department, u.JobTitle, u.Source, u.Permissions.Count))
             .ToListAsync(ct);
         return TypedResults.Ok(new PagedResult<UserDto>(items, page, pageSize, total));
+    }
+
+    private static async Task<Results<Ok<UserPermissionsDto>, ProblemHttpResult>> GetUserPermissions(
+        int id, int? runId, AppDbContext db, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == id)
+            .Select(u => new { u.Id, u.Username }).FirstOrDefaultAsync(ct);
+        if (user is null) return Problems.NotFound("User", id);
+
+        var run = runId ?? await db.MiningRuns.OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
+            .Select(r => (int?)r.Id).FirstOrDefaultAsync(ct);
+        if (runId is not null && !await db.MiningRuns.AnyAsync(r => r.Id == runId, ct))
+            return Problems.NotFound("Mining run", runId.Value);
+
+        var role = run is null
+            ? null
+            : await db.CandidateRoles.AsNoTracking()
+                .Where(r => r.RunId == run && r.Members.Any(m => m.UserId == id))
+                .Select(r => new { r.Name, PermissionIds = r.Permissions.Select(p => p.PermissionId).ToList() })
+                .FirstOrDefaultAsync(ct);
+        var rolePerms = role?.PermissionIds.ToHashSet() ?? [];
+
+        var grants = await db.UserPermissions.AsNoTracking().Where(up => up.UserId == id)
+            .OrderBy(up => up.Permission.Code)
+            .Select(up => new { up.PermissionId, up.Permission.Code, up.Permission.Application,
+                up.Permission.RiskLevel, up.GrantedAt })
+            .ToListAsync(ct);
+
+        var items = grants.Select(g => rolePerms.Contains(g.PermissionId)
+                ? new UserPermissionDto(g.PermissionId, g.Code, g.Application, g.RiskLevel, "role", role!.Name, g.GrantedAt)
+                : new UserPermissionDto(g.PermissionId, g.Code, g.Application, g.RiskLevel, "direct", null, g.GrantedAt))
+            .ToList();
+        return TypedResults.Ok(new UserPermissionsDto(user.Id, user.Username, run, items));
     }
 
 }
