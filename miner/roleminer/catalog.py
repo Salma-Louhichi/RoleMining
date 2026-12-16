@@ -19,6 +19,14 @@ class PermissionDef:
         return self.code.split(".", 1)[0]
 
 
+@dataclass(frozen=True)
+class RoleDef:
+    name: str
+    department: str
+    permissions: frozenset[str]
+    weight: float  # share of the workforce holding this role as primary role
+
+
 PERMISSIONS: tuple[PermissionDef, ...] = (
     # ERP / finance
     PermissionDef("ERP.gl.read", 1),
@@ -68,3 +76,35 @@ PERMISSIONS: tuple[PermissionDef, ...] = (
 )
 
 BIRTHRIGHT: frozenset[str] = frozenset({"MAIL.access", "INTRANET.read"})
+
+
+def _role(name: str, department: str, weight: float, *perms: str) -> RoleDef:
+    return RoleDef(name, department, frozenset(perms) | BIRTHRIGHT, weight)
+
+
+ROLES: tuple[RoleDef, ...] = (
+    _role("Accountant", "Finance", 0.12,
+          "ERP.gl.read", "ERP.gl.post", "ERP.journal.create", "ERP.invoice.create",
+          "ERP.budget.read", "ERP.report.finance"),
+    _role("AP Clerk", "Finance", 0.14,
+          "ERP.gl.read", "ERP.vendor.create", "ERP.vendor.edit", "ERP.invoice.create",
+          "ERP.payment.create"),
+    _role("Finance Manager", "Finance", 0.04,
+          "ERP.gl.read", "ERP.journal.approve", "ERP.invoice.approve", "ERP.payment.approve",
+          "ERP.budget.read", "ERP.budget.approve", "ERP.report.finance", "HR.payroll.approve"),
+    _role("HR Officer", "Human Resources", 0.10,
+          "HR.employee.read", "HR.employee.edit", "HR.salary.read", "HR.payroll.run",
+          "HR.leave.approve", "HR.recruit.manage"),
+    _role("Sales Rep", "Sales", 0.30,
+          "CRM.contact.read", "CRM.contact.edit", "CRM.lead.create", "CRM.deal.create",
+          "CRM.deal.close", "CRM.forecast.read"),
+    _role("Sales Manager", "Sales", 0.05,
+          "CRM.contact.read", "CRM.forecast.read", "CRM.report.sales", "CRM.discount.approve",
+          "HR.employee.read", "HR.leave.approve"),
+    _role("Helpdesk", "IT", 0.16,
+          "IT.ticket.read", "IT.ticket.resolve", "IT.ad.reset_password", "IT.ad.unlock",
+          "IT.server.read"),
+    _role("Sysadmin", "IT", 0.09,
+          "IT.ticket.read", "IT.server.read", "IT.server.admin", "IT.backup.manage",
+          "IT.firewall.edit", "IT.ad.group_admin"),
+)
