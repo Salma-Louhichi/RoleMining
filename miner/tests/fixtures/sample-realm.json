@@ -1,0 +1,33 @@
+{
+  "realm": "demo",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {"name": "doctor"}, {"name": "nurse"}, {"name": "admin"}, {"name": "offline_access"},
+      {"name": "default-roles-demo"}
+    ]
+  },
+  "users": [
+    {
+      "username": "alice",
+      "attributes": {"department": ["Cardiology"], "jobTitle": ["Doctor"]},
+      "realmRoles": ["doctor", "default-roles-demo", "offline_access"],
+      "clientRoles": {"patient-api": ["records.read", "records.write"]}
+    },
+    {
+      "username": "bob",
+      "attributes": {"department": ["Cardiology"], "jobTitle": ["Nurse"]},
+      "realmRoles": ["nurse", "default-roles-demo"],
+      "clientRoles": {"patient-api": ["records.read"]}
+    },
+    {
+      "username": "carol",
+      "realmRoles": ["admin"],
+      "clientRoles": {"realm-management": ["manage-users"]}
+    },
+    {
+      "username": "service-account-patient-api",
+      "realmRoles": ["default-roles-demo"]
+    }
+  ]
+}
